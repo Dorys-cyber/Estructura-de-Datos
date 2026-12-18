@@ -10,6 +10,8 @@ Tipos de datos primitivos empleados y justificados en este módulo:
   categoría ('F', 'T', 'O').
 """
 
+from excepciones import ErrorValidacionContacto
+
 CATEGORIAS_VALIDAS = ("Familia", "Trabajo", "Otro")
 CODIGOS_CATEGORIA = ("F", "T", "O")
 LONGITUD_MIN_TELEFONO = 7
@@ -21,10 +23,12 @@ EDAD_MAXIMA = 120
 def validar_texto_no_vacio(valor: str, nombre_campo: str) -> str:
     """Valida que un campo de texto no sea vacío ni contenga solo espacios."""
     if not isinstance(valor, str):
-        raise ValueError(f"El campo '{nombre_campo}' debe ser una cadena de texto.")
+        raise ErrorValidacionContacto(
+            f"El campo '{nombre_campo}' debe ser una cadena de texto."
+        )
     texto_limpio = valor.strip()
     if not texto_limpio:
-        raise ValueError(f"El campo '{nombre_campo}' no puede estar vacío.")
+        raise ErrorValidacionContacto(f"El campo '{nombre_campo}' no puede estar vacío.")
     return texto_limpio
 
 
@@ -32,9 +36,11 @@ def validar_telefono(telefono: str) -> str:
     """Valida que el teléfono tenga solo dígitos y una longitud válida (7 a 15)."""
     numero_limpio = validar_texto_no_vacio(telefono, "teléfono")
     if not numero_limpio.isdigit():
-        raise ValueError("El teléfono debe contener únicamente dígitos numéricos.")
+        raise ErrorValidacionContacto(
+            "El teléfono debe contener únicamente dígitos numéricos."
+        )
     if not (LONGITUD_MIN_TELEFONO <= len(numero_limpio) <= LONGITUD_MAX_TELEFONO):
-        raise ValueError(
+        raise ErrorValidacionContacto(
             f"El teléfono debe tener entre {LONGITUD_MIN_TELEFONO} y "
             f"{LONGITUD_MAX_TELEFONO} dígitos."
         )
@@ -45,18 +51,18 @@ def validar_correo(correo: str) -> str:
     """Valida que el correo no esté vacío, no tenga espacios y contenga '@' y '.'."""
     correo_limpio = validar_texto_no_vacio(correo, "correo electrónico")
     if " " in correo_limpio:
-        raise ValueError("El correo electrónico no debe contener espacios.")
+        raise ErrorValidacionContacto("El correo electrónico no debe contener espacios.")
     if "@" not in correo_limpio or "." not in correo_limpio:
-        raise ValueError("El correo electrónico debe contener '@' y '.'.")
+        raise ErrorValidacionContacto("El correo electrónico debe contener '@' y '.'.")
 
     indice_arroba = correo_limpio.index("@")
     parte_local = correo_limpio[:indice_arroba]
     parte_dominio = correo_limpio[indice_arroba + 1:]
 
     if not parte_local or "@" in parte_dominio or "." not in parte_dominio:
-        raise ValueError("El formato del correo electrónico no es válido.")
+        raise ErrorValidacionContacto("El formato del correo electrónico no es válido.")
     if parte_dominio.startswith(".") or parte_dominio.endswith("."):
-        raise ValueError("El dominio del correo electrónico no es válido.")
+        raise ErrorValidacionContacto("El dominio del correo electrónico no es válido.")
     return correo_limpio
 
 
@@ -66,15 +72,17 @@ def validar_edad(edad) -> int:
     que sea una edad positiva dentro del rango permitido.
     """
     if isinstance(edad, bool):
-        raise ValueError("La edad debe ser un número entero, no un valor lógico.")
+        raise ErrorValidacionContacto(
+            "La edad debe ser un número entero, no un valor lógico."
+        )
     try:
         # Conversión explícita de tipos (type casting) a entero (int)
         edad_entera = int(str(edad).strip()) if isinstance(edad, str) else int(edad)
     except (ValueError, TypeError) as exc:
-        raise ValueError("La edad debe ser un número entero válido.") from exc
+        raise ErrorValidacionContacto("La edad debe ser un número entero válido.") from exc
 
     if not (EDAD_MINIMA <= edad_entera <= EDAD_MAXIMA):
-        raise ValueError(
+        raise ErrorValidacionContacto(
             f"La edad debe ser un entero positivo entre {EDAD_MINIMA} y {EDAD_MAXIMA}."
         )
     return edad_entera
@@ -87,7 +95,7 @@ def validar_categoria(categoria: str) -> str:
         codigo = CODIGOS_CATEGORIA[indice]
         if categoria_limpia.lower() in (cat_valida.lower(), codigo.lower()):
             return cat_valida
-    raise ValueError(
+    raise ErrorValidacionContacto(
         "Categoría inválida. Las opciones permitidas son: F (Familia), T (Trabajo), O (Otro)."
     )
 
@@ -102,7 +110,7 @@ def validar_favorito(favorito) -> bool:
             return True
         if valor in ("n", "no", "false", "0"):
             return False
-    raise ValueError("El valor de favorito debe ser lógico (True o False).")
+    raise ErrorValidacionContacto("El valor de favorito debe ser lógico (True o False).")
 
 
 def obtener_indice_categoria(categoria: str) -> int:

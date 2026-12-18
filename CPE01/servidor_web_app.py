@@ -1,5 +1,5 @@
 """
-Módulo `web_app.py`
+Módulo `servidor_web_app.py`
 Servidor web ligero usando únicamente la biblioteca estándar de Python (`http.server`)
 para el Sistema A: Agenda Telefónica (CPE01).
 
@@ -20,6 +20,13 @@ from contacto import (
     CODIGOS_CATEGORIA,
     Contacto,
     validar_texto_no_vacio,
+)
+from excepciones import (
+    ContactoDuplicadoError,
+    ContactoNoEncontradoError,
+    ErrorAgenda,
+    ErrorValidacionContacto,
+    VectorLlenoError,
 )
 
 HOST = "127.0.0.1"
@@ -101,11 +108,15 @@ def _renderizar_tab_registrar(
     favorito: str = "N",
     mensaje_error: str = "",
     mensaje_exito: str = "",
+    titulo_error: str = "Error de validación",
 ) -> str:
     """Renderiza el contenido de la pestaña 1. Registrar."""
     alerta_html = ""
     if mensaje_error:
-        alerta_html = f'<div class="alerta alerta-error"><strong>Error de validación:</strong> {escape(mensaje_error)}</div>'
+        alerta_html = (
+            f'<div class="alerta alerta-error"><strong>{escape(titulo_error)}:</strong> '
+            f'{escape(mensaje_error)}</div>'
+        )
     elif mensaje_exito:
         alerta_html = f'<div class="alerta alerta-exito">{escape(mensaje_exito)}</div>'
 
@@ -228,8 +239,12 @@ def _renderizar_tab_consultar(
                     resultados,
                     f"No se encontraron coincidencias para '{texto_valido}'.",
                 )
-        except ValueError as error:
+        except ErrorValidacionContacto as error:
             alerta_html = f'<div class="alerta alerta-error"><strong>Error en consulta:</strong> {escape(str(error))}</div>'
+        except ContactoNoEncontradoError as error:
+            alerta_html = f'<div class="alerta alerta-info">{escape(str(error))}</div>'
+        except ErrorAgenda as error:
+            alerta_html = f'<div class="alerta alerta-error"><strong>Error en agenda:</strong> {escape(str(error))}</div>'
 
     nombre_checked = "checked" if criterio != "categoria" else ""
     cat_checked = "checked" if criterio == "categoria" else ""
@@ -871,7 +886,7 @@ class ManejadorAgenda(BaseHTTPRequestHandler):
                             "registrado correctamente en el vector."
                         )
                     )
-                except ValueError as error:
+                except ErrorValidacionContacto as error:
                     contenido = _renderizar_tab_registrar(
                         nombre=nombre,
                         telefono=telefono,
@@ -880,6 +895,40 @@ class ManejadorAgenda(BaseHTTPRequestHandler):
                         edad=edad,
                         favorito=favorito,
                         mensaje_error=str(error),
+                        titulo_error="Error de validación",
+                    )
+                except ContactoDuplicadoError as error:
+                    contenido = _renderizar_tab_registrar(
+                        nombre=nombre,
+                        telefono=telefono,
+                        correo=correo,
+                        categoria=categoria,
+                        edad=edad,
+                        favorito=favorito,
+                        mensaje_error=str(error),
+                        titulo_error="Contacto duplicado",
+                    )
+                except VectorLlenoError as error:
+                    contenido = _renderizar_tab_registrar(
+                        nombre=nombre,
+                        telefono=telefono,
+                        correo=correo,
+                        categoria=categoria,
+                        edad=edad,
+                        favorito=favorito,
+                        mensaje_error=str(error),
+                        titulo_error="Capacidad llena",
+                    )
+                except ErrorAgenda as error:
+                    contenido = _renderizar_tab_registrar(
+                        nombre=nombre,
+                        telefono=telefono,
+                        correo=correo,
+                        categoria=categoria,
+                        edad=edad,
+                        favorito=favorito,
+                        mensaje_error=str(error),
+                        titulo_error="Error en agenda",
                     )
                 total = AGENDA_SERVIDOR.total_contactos
 
@@ -918,7 +967,12 @@ def iniciar_servidor(
     abrir_navegador: bool = True,
 ) -> None:
     """Inicia el servidor HTTP ligero y abre el navegador automáticamente."""
-    servidor = ServidorAgendaHTTP((host, puerto), ManejadorAgenda)
+    try:
+        servidor = ServidorAgendaHTTP((host, puerto), ManejadorAgenda)
+    except OSError as error:
+        print(f"[Error] No se pudo iniciar el servidor web en {host}:{puerto} ({error}).")
+        return
+
     url = f"http://{host}:{puerto}/"
     print("====================================================")
     print("   Agenda Telefónica POO - Interfaz Web (Python)    ")
@@ -933,6 +987,8 @@ def iniciar_servidor(
 
     try:
         servidor.serve_forever()
+    except ErrorAgenda as error:
+        print(f"[Error] Se produjo un error en la agenda: {error}")
     except KeyboardInterrupt:
         print("\n[Info] Cierre solicitado desde consola. Deteniendo servidor...")
     finally:

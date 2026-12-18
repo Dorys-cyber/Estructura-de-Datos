@@ -9,7 +9,14 @@ from urllib.request import urlopen
 
 from agenda import AgendaTelefonica
 from contacto import Contacto
-import web_app
+from excepciones import (
+    ContactoDuplicadoError,
+    ContactoNoEncontradoError,
+    ErrorAgenda,
+    ErrorValidacionContacto,
+    VectorLlenoError,
+)
+import servidor_web_app
 
 
 class TestContactoYAgenda(unittest.TestCase):
@@ -42,21 +49,27 @@ class TestContactoYAgenda(unittest.TestCase):
             _ = contacto.__nombre  # type: ignore[attr-defined]
 
     def test_validaciones_contacto(self) -> None:
-        with self.assertRaises(ValueError):
+        self.assertTrue(issubclass(ErrorAgenda, Exception))
+        self.assertTrue(issubclass(ErrorValidacionContacto, ErrorAgenda))
+        self.assertTrue(issubclass(VectorLlenoError, ErrorAgenda))
+        self.assertTrue(issubclass(ContactoDuplicadoError, ErrorAgenda))
+        self.assertTrue(issubclass(ContactoNoEncontradoError, ErrorAgenda))
+
+        with self.assertRaises(ErrorValidacionContacto):
             Contacto("", "0991112233", "a@b.com", "Familia", 20, False)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             Contacto("Ana", "099abc", "a@b.com", "Familia", 20, False)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             Contacto("Ana", "12345", "a@b.com", "Familia", 20, False)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             Contacto("Ana", "0991112233", "correo_invalido", "Familia", 20, False)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             Contacto("Ana", "0991112233", "a@b.com", "Amigos", 20, False)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             Contacto("Ana", "0991112233", "a@b.com", "Familia", -5, False)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             Contacto("Ana", "0991112233", "a@b.com", "Familia", "abc", False)  # type: ignore[arg-type]
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             Contacto("Ana", "0991112233", "a@b.com", "Familia", True, False)  # type: ignore[arg-type]
 
     def test_vector_matriz_y_reporte_demo(self) -> None:
@@ -91,20 +104,43 @@ class TestContactoYAgenda(unittest.TestCase):
         por_categoria = agenda.buscar_por_categoria("T")
         self.assertEqual(len(por_categoria), 2)
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             agenda.buscar_por_nombre("   ")
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ErrorValidacionContacto):
             agenda.buscar_por_categoria("Inexistente")
+        with self.assertRaises(ContactoNoEncontradoError):
+            agenda.buscar_por_nombre("ZzzNoExiste")
+
+        agenda_vacia = AgendaTelefonica(cargar_demo=False)
+        with self.assertRaises(ContactoNoEncontradoError):
+            agenda_vacia.buscar_por_categoria("Familia")
+
+    def test_duplicados_y_vector_lleno(self) -> None:
+        agenda = AgendaTelefonica(cargar_demo=True, capacidad_maxima=4)
+        with self.assertRaises(VectorLlenoError):
+            agenda.registrar_contacto("Otro", "0990001111", "otro@mail.com", "Otro", 25, False)
+
+        agenda_con_espacio = AgendaTelefonica(cargar_demo=True, capacidad_maxima=10)
+        with self.assertRaises(ContactoDuplicadoError):
+            agenda_con_espacio.registrar_contacto(
+                "Duplicado Tel", "0991234567", "nuevo@correo.com", "Familia", 30, False
+            )
+        with self.assertRaises(ContactoDuplicadoError):
+            agenda_con_espacio.registrar_contacto(
+                "Duplicado Correo", "0990009999", "ANA.MENDOZA@CORREO.COM", "Familia", 30, False
+            )
 
 
 class TestInterfazWeb(unittest.TestCase):
-    """Prueba las rutas GET y POST del servidor HTTP de `web_app.py`."""
+    """Prueba las rutas GET y POST del servidor HTTP de `servidor_web_app.py`."""
 
     def setUp(self) -> None:
-        web_app.AGENDA_SERVIDOR = AgendaTelefonica(
+        servidor_web_app.AGENDA_SERVIDOR = AgendaTelefonica(
             nombre_agenda="Agenda Telefónica POO", cargar_demo=True
         )
-        self.servidor = web_app.ServidorAgendaHTTP(("127.0.0.1", 0), web_app.ManejadorAgenda)
+        self.servidor = servidor_web_app.ServidorAgendaHTTP(
+            ("127.0.0.1", 0), servidor_web_app.ManejadorAgenda
+        )
         self.puerto = self.servidor.server_address[1]
         self.hilo = threading.Thread(target=self.servidor.serve_forever, daemon=True)
         self.hilo.start()
@@ -177,6 +213,25 @@ class TestInterfazWeb(unittest.TestCase):
         _, html_cons = self._leer_url("/?tab=consultar&buscar=1&criterio=nombre&valor=Luis")
         self.assertIn("Luis Vega", html_cons)
 
+        # Consulta sin resultados debe manejar ContactoNoEncontradoError limpiamente
+        _, html_no_enc = self._leer_url("/?tab=consultar&buscar=1&criterio=nombre&valor=NoExisteXYZ")
+        self.assertIn("No se encontraron contactos", html_no_enc)
+
+        # Registro duplicado por HTTP debe mostrar Contacto duplicado
+        _, html_dup = self._leer_url(
+            "/registrar",
+            {
+                "nombre": "Luis Clon",
+                "telefono": "0998887766",
+                "correo": "clon@correo.com",
+                "categoria": "O",
+                "edad": "34",
+                "favorito": "N",
+            },
+        )
+        self.assertIn("Contacto duplicado:", html_dup)
+        self.assertIn("Vector de contactos: 5 registrado(s)", html_dup)
+
         _, html_rep = self._leer_url("/?tab=reporte")
         self.assertIn("Reporte de Resumen (Matriz 3x2)", html_rep)
         self.assertIn("60.00%", html_rep)  # 3 favoritos de 5 = 60.00%
@@ -185,9 +240,28 @@ class TestInterfazWeb(unittest.TestCase):
         _, html_salir = self._leer_url("/?tab=salir")
         self.assertIn("5. Salir del Sistema", html_salir)
 
+    def test_vector_lleno_web(self) -> None:
+        servidor_web_app.AGENDA_SERVIDOR = AgendaTelefonica(
+            nombre_agenda="Agenda Telefónica POO", cargar_demo=True, capacidad_maxima=4
+        )
+        estado, html_lleno = self._leer_url(
+            "/registrar",
+            {
+                "nombre": "Nuevo Sin Cupo",
+                "telefono": "0997776655",
+                "correo": "sincupo@correo.com",
+                "categoria": "F",
+                "edad": "29",
+                "favorito": "N",
+            },
+        )
+        self.assertEqual(estado, 200)
+        self.assertIn("Capacidad llena:", html_lleno)
+        self.assertIn("Vector de contactos: 4 registrado(s)", html_lleno)
+
     def test_apertura_automatica_navegador(self) -> None:
-        with patch("web_app.webbrowser.open") as mock_open:
-            web_app._abrir_navegador_seguro("http://127.0.0.1:8000/")
+        with patch("servidor_web_app.webbrowser.open") as mock_open:
+            servidor_web_app._abrir_navegador_seguro("http://127.0.0.1:8000/")
             mock_open.assert_called_once_with("http://127.0.0.1:8000/")
 
 

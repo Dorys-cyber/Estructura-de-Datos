@@ -10,7 +10,7 @@ Utiliza únicamente la biblioteca estándar de Python (`http.server` y `webbrows
 
 ## Estructura de archivos en `CPE01/`
 - `main.py`: Punto de entrada principal; levanta el servidor web en `http://127.0.0.1:8000/` y abre el navegador automáticamente.
-- `web_app.py`: Servidor web ligero con `http.server` y pestañas (`1. Registrar`, `2. Visualizar`, `3. Consultar`, `4. Reporte de Resumen`, `5. Salir`).
+- `servidor_web_app.py`: Servidor web ligero con `http.server` y pestañas (`1. Registrar`, `2. Visualizar`, `3. Consultar`, `4. Reporte de Resumen`, `5. Salir`).
 - `contacto.py`: Clase `Contacto`, tipos primitivos (`str`, `int`, `bool`, carácter `str` de longitud 1, `float` en cálculos) y validaciones.
 - `agenda.py`: Clase `AgendaTelefonica` con el vector de contactos, matriz 3x2, consultas y cálculos estadísticos.
 - `test_agenda.py`: Pruebas unitarias y de integración HTTP.

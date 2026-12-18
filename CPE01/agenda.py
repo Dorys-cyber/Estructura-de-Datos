@@ -19,6 +19,14 @@ from contacto import (
     validar_categoria,
     validar_texto_no_vacio,
 )
+from excepciones import (
+    ContactoDuplicadoError,
+    ContactoNoEncontradoError,
+    ErrorValidacionContacto,
+    VectorLlenoError,
+)
+
+CAPACIDAD_MAXIMA_DEFECTO = 50
 
 
 class AgendaTelefonica:
@@ -27,9 +35,15 @@ class AgendaTelefonica:
     las validaciones de negocio y los reportes estadísticos.
     """
 
-    def __init__(self, nombre_agenda: str = "Sistema A: Agenda Telefónica", cargar_demo: bool = True) -> None:
+    def __init__(
+        self,
+        nombre_agenda: str = "Sistema A: Agenda Telefónica",
+        cargar_demo: bool = True,
+        capacidad_maxima: int = CAPACIDAD_MAXIMA_DEFECTO,
+    ) -> None:
         # Atributos privados encapsulados (__)
         self.__nombre_agenda: str = ""
+        self.__capacidad_maxima: int = CAPACIDAD_MAXIMA_DEFECTO
         # Estructura obligatoria 1: VECTOR (lista unidimensional) de objetos Contacto
         self.__contactos: list[Contacto] = []
         # Estructura obligatoria 2: MATRIZ 3x2 (lista bidimensional)
@@ -41,6 +55,11 @@ class AgendaTelefonica:
             [0, 0],
         ]
 
+        if isinstance(capacidad_maxima, bool) or not isinstance(capacidad_maxima, int) or capacidad_maxima < 1:
+            raise ErrorValidacionContacto(
+                "La capacidad máxima del vector debe ser un entero positivo."
+            )
+        self.__capacidad_maxima = capacidad_maxima
         self.nombre_agenda = nombre_agenda
         if cargar_demo:
             self.cargar_datos_prueba()
@@ -69,6 +88,11 @@ class AgendaTelefonica:
         """Tipo int (entero): cantidad total de contactos almacenados en el vector."""
         return len(self.__contactos)
 
+    @property
+    def capacidad_maxima(self) -> int:
+        """Tipo int (entero): límite máximo de contactos permitidos en el vector."""
+        return self.__capacidad_maxima
+
     def cargar_datos_prueba(self) -> None:
         """
         Precarga 4 contactos de prueba que cubren las 3 categorías
@@ -94,9 +118,14 @@ class AgendaTelefonica:
         favorito,
     ) -> Contacto:
         """
-        Crea un objeto `Contacto` validado, lo agrega al vector `__contactos`
-        y actualiza la matriz 3x2 `__matriz_resumen`.
+        Crea un objeto `Contacto` validado, verifica capacidad del vector y duplicados,
+        lo agrega al vector `__contactos` y actualiza la matriz 3x2 `__matriz_resumen`.
         """
+        if len(self.__contactos) >= self.__capacidad_maxima:
+            raise VectorLlenoError(
+                f"El vector alcanzó su capacidad máxima ({self.__capacidad_maxima} contactos)."
+            )
+
         nuevo_contacto = Contacto(
             nombre=nombre,
             telefono=telefono,
@@ -105,6 +134,17 @@ class AgendaTelefonica:
             edad=edad,
             favorito=favorito,
         )
+
+        for existente in self.__contactos:
+            if existente.telefono == nuevo_contacto.telefono:
+                raise ContactoDuplicadoError(
+                    f"Ya existe un contacto registrado con el teléfono '{nuevo_contacto.telefono}'."
+                )
+            if existente.correo.lower() == nuevo_contacto.correo.lower():
+                raise ContactoDuplicadoError(
+                    f"Ya existe un contacto registrado con el correo '{nuevo_contacto.correo}'."
+                )
+
         self.__contactos.append(nuevo_contacto)
         self.actualizar_matriz_resumen()
         return nuevo_contacto
@@ -132,25 +172,35 @@ class AgendaTelefonica:
     def buscar_por_nombre(self, criterio_nombre: str) -> list[Contacto]:
         """
         Busca contactos cuyo nombre contenga el texto indicado (sin distinguir mayúsculas).
-        Retorna un vector (lista unidimensional) con las coincidencias.
+        Retorna un vector (lista unidimensional) con las coincidencias o lanza
+        `ContactoNoEncontradoError` si no hay resultados.
         """
         texto_busqueda = validar_texto_no_vacio(criterio_nombre, "nombre a buscar").lower()
         resultados: list[Contacto] = []
         for contacto in self.__contactos:
             if texto_busqueda in contacto.nombre.lower():
                 resultados.append(contacto)
+        if not resultados:
+            raise ContactoNoEncontradoError(
+                f"No se encontraron contactos cuyo nombre contenga '{criterio_nombre.strip()}'."
+            )
         return resultados
 
     def buscar_por_categoria(self, criterio_categoria: str) -> list[Contacto]:
         """
         Busca contactos pertenecientes a una categoría válida (Familia, Trabajo, Otro).
-        Retorna un vector (lista unidimensional) con las coincidencias.
+        Retorna un vector (lista unidimensional) con las coincidencias o lanza
+        `ContactoNoEncontradoError` si no hay resultados.
         """
         categoria_valida = validar_categoria(criterio_categoria)
         resultados: list[Contacto] = []
         for contacto in self.__contactos:
             if contacto.categoria == categoria_valida:
                 resultados.append(contacto)
+        if not resultados:
+            raise ContactoNoEncontradoError(
+                f"No se encontraron contactos registrados en la categoría '{categoria_valida}'."
+            )
         return resultados
 
     def calcular_promedio_edad(self) -> float:
